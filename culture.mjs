@@ -16,7 +16,7 @@ async function seoul(){
     const j=await get(`${SU}/${SK}/json/culturalEventInfo/${a}/${a+999}/`),b=j.culturalEventInfo;
     if(!b)throw Error(hide(JSON.stringify(j.RESULT||j)));
     total=b.list_total_count;for(const x of b.row){seen++;
-      const t=un(x.USE_FEE),p=+x.LAT,q=+x.LOT,e={id:"s"+(String(x.HMPG_ADDR||"").match(/cultcode=(\d+)/)?.[1]||un(x.TITLE)+x.STRTDATE),name:un(x.TITLE),kind:kind(x.CODENAME||""),area:"서울",gu:un(x.GUNAME),place:cut(un(x.PLACE),60),start:String(x.STRTDATE).slice(0,10),end:String(x.END_DATE).slice(0,10),fee:fee(t,x.IS_FREE||""),price:cut(t,80),time:cut(un(x.PRO_TIME),60),who:cut(un(x.USE_TRGT),40),book:/예약|예매|신청/.test(t+un(x.ETC_DESC)),
+      const t=un(x.USE_FEE),p=+x.LAT,q=+x.LOT,e={id:"s"+(String(x.HMPG_ADDR||"").match(/cultcode=(\d+)/)?.[1]||un(x.TITLE)+x.STRTDATE),name:un(x.TITLE),kind:kind(x.CODENAME||""),genre:/전시|축제|체험/.test(x.CODENAME||"")?"":un(x.CODENAME),area:"서울",gu:un(x.GUNAME),place:cut(un(x.PLACE),60),start:String(x.STRTDATE).slice(0,10),end:String(x.END_DATE).slice(0,10),fee:fee(t,x.IS_FREE||""),price:cut(t,80),time:cut(un(x.PRO_TIME),60),who:cut(un(x.USE_TRGT),40),book:/예약|예매|신청/.test(t+un(x.ETC_DESC)),
         // 위도와 경도가 뒤바뀐 줄이 있어 값으로 가린다
         x:[p,q].find(v=>v>120&&v<135)||null,y:[p,q].find(v=>v>30&&v<45)||null,img:https(x.MAIN_IMG),src:"서울문화포털"};
       if(ok(e))out.push(e);}
@@ -38,6 +38,23 @@ async function kcisa(){
   }
   console.log(`전시정보: 자료 ${seen}개 중 ${out.length}개`);return out;
 }
+// 서울 자료에는 소개 칸이 비어 있어 안내 페이지의 첫 문장을 쓰고, 없으면 장소와 갈래로 한 줄을 만든다. 직접 쓴 소개(docs/desc.json)가 있으면 건너뛴다
+const SP=process.env.SP||"https://culture.seoul.go.kr/culture/culture/cultureEvent/view.do";
+async function intro(list,old,hand){
+  const was=new Map(old.map(e=>[e.id,e]));let n=0,bad=0;
+  for(const e of list){
+    const o=was.get(e.id);if(hand[e.id])continue;if(o?.desc){e.desc=o.desc;continue}
+    const id=e.id.match(/^s(\d+)$/)?.[1];
+    if(id&&bad<3)try{
+      const h=await fetch(`${SP}?cultcode=${id}&menuNo=200008`,{signal:AbortSignal.timeout(15e3)}).then(r=>{if(!r.ok)throw 0;return r.text()}),c=h.split(/class="culture-content[^"]*"[^>]*>/)[1]||"";
+      const t=un(c.split(/class="view-btn/)[0].replace(/<(script|style)[\s\S]*?<\/\1>/g," "));
+      e.desc=(t.match(/[^.!?]+[다요죠][.!?]/g)||[]).map(s=>s.trim()).find(s=>s.length>24&&s.length<111&&!/일시|장소 ?[:|-]|신청|접수|예약|주차|입장|문의|참고/.test(s));n++;
+      await new Promise(r=>setTimeout(r,300));
+    }catch{bad++}
+    if(!e.desc&&e.place)e.desc=`${e.place.split(/[,(]/)[0].trim()}에서 열리는 ${e.genre&&e.genre!=="기타"?e.genre+" ":""}${e.kind==="체험"?"체험 프로그램":e.kind}${e.kind==="전시"||e.kind==="축제"?"예요":"이에요"}.`;
+  }
+  console.log(`소개: 안내 페이지 ${n}개 읽음, 실패 ${bad}번`);
+}
 const old=await readFile(OUT,"utf8").then(JSON.parse).catch(()=>({events:[]})),all=new Map();let bad=0;
 for(const[n,k,f,keep]of[["서울",SK,seoul,e=>e.id[0]=="s"],["전시정보",CK,kcisa,e=>e.id[0]=="c"]]){
   if(!k){console.log(n+": 키가 없어서 건너뜀");continue}
@@ -46,6 +63,7 @@ for(const[n,k,f,keep]of[["서울",SK,seoul,e=>e.id[0]=="s"],["전시정보",CK,k
   for(const e of l)all.set(e.id,e);
 }
 const key=e=>e.name.replace(/[^가-힣0-9A-Za-z]/g,"")+e.end,names=new Set(),events=[...all.values()].filter(e=>!names.has(key(e))&&names.add(key(e))).sort((a,b)=>a.end<b.end?-1:a.end>b.end?1:a.id<b.id?-1:1);
+await intro(events,old.events,await readFile("docs/desc.json","utf8").then(JSON.parse).catch(()=>({})));
 const cnt=(l,f)=>Object.entries(l.reduce((o,e)=>(o[f(e)]=(o[f(e)]||0)+1,o),{})).sort((a,b)=>b[1]-a[1]).map(v=>v.join(" ")).join(", "),live=events.filter(e=>e.start<=today);
 console.log(`합계 ${events.length}개, 지금 열림 ${live.length}개`);console.log("종류:",cnt(events,e=>e.kind),"/ 지금:",cnt(live,e=>e.kind));console.log("지역:",cnt(events,e=>e.area));console.log("서울 구:",cnt(events.filter(e=>e.gu),e=>e.gu));console.log("요금:",cnt(events,e=>e.fee),"/ 사진 있음",events.filter(e=>e.img).length);
 if(events.length){await mkdir(OUT.replace(/\/[^/]*$/,"")||".",{recursive:true});await writeFile(OUT,JSON.stringify({day:today,events}))}
