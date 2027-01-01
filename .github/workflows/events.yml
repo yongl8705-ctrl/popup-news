@@ -1,0 +1,23 @@
+name: 축제 행사 모으기
+on:
+  schedule:
+    - cron: "28 20 * * *" # 한국 시각 새벽 5시 28분. 끝난 행사도 이때 빠진다
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  events:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node events.mjs
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+      - run: |
+          git config user.name "popup-bot"
+          git config user.email "popup-bot@users.noreply.github.com"
+          git add docs/events.json
+          git diff --cached --quiet || (git commit -m "축제 행사 갱신" && git pull --rebase && git push)
