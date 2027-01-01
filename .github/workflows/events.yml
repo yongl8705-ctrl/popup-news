@@ -14,10 +14,16 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: node events.mjs
+        continue-on-error: true
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+      - run: node culture.mjs
+        continue-on-error: true
+        env:
+          SEOUL_KEY: ${{ secrets.SEOUL_KEY }}
+          KCISA_KEY: ${{ secrets.KCISA_KEY }}
       - run: |
           git config user.name "popup-bot"
           git config user.email "popup-bot@users.noreply.github.com"
-          git add docs/events.json
+          git add docs
           git diff --cached --quiet || (git commit -m "축제 행사 갱신" && git pull --rebase && git push)
