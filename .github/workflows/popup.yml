@@ -1,0 +1,24 @@
+name: 팝업 모으기
+on:
+  schedule:
+    - cron: "43 20 * * *" # 한국 시각 새벽 5시 43분. 끝난 팝업을 6시까지 지운다
+    - cron: "17 1-23/2 * * *" # 2시간마다. 언론사 목록은 최근 기사만 담고 있어서 자주 읽는다
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: popup
+jobs:
+  popup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node test.mjs
+      - run: node popup.mjs
+      - run: |
+          git config user.name "popup-bot"
+          git config user.email "popup-bot@users.noreply.github.com"
+          git add docs/popup.json
+          git diff --cached --quiet || (git commit -m "팝업 갱신" && git push)
